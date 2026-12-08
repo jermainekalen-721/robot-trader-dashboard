@@ -1,158 +1,229 @@
-
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
+  <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#101827">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src https://robot-trader-backend-kxwm.onrender.com; img-src 'self' data:; base-uri 'none'; form-action 'self'">
   <title>Robot Trader Dashboard</title>
   <style>
     * { box-sizing: border-box; }
-    body {
-      margin: 0; background: #0b1120; color: #f1f5f9;
-      font-family: Arial, sans-serif; padding: 20px;
-    }
-    main { max-width: 850px; margin: auto; }
-    header { padding: 12px 0 24px; }
-    h1 { font-size: 28px; margin: 0 0 8px; }
-    .muted { color: #a7b3c7; font-size: 14px; line-height: 1.5; }
-    .status {
-      border: 1px solid #344258; border-radius: 14px;
-      background: #141f32; padding: 18px; margin-bottom: 18px;
-    }
-    .pill {
-      display: inline-block; padding: 6px 10px; border-radius: 20px;
-      background: #174e3b; color: #a7f3d0; font-size: 12px;
-      font-weight: bold; margin-bottom: 12px;
-    }
-    .grid {
-      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 12px; margin-bottom: 18px;
-    }
-    .card {
-      background: #141f32; border: 1px solid #344258;
-      border-radius: 14px; padding: 16px; min-width: 0;
-    }
-    .value { font-size: 22px; font-weight: bold; margin-top: 10px; }
-    h2 { font-size: 17px; margin: 0 0 12px; }
-    button {
-      border: 0; border-radius: 10px; padding: 12px 16px;
-      background: #60a5fa; color: #071426; font-weight: bold;
-      font-size: 15px; cursor: pointer;
-    }
-    footer { padding: 18px 0; }
-    @media (max-width: 480px) {
-      body { padding: 14px; }
-      h1 { font-size: 24px; }
-      .value { font-size: 19px; }
-    }
+    body { margin:0; padding:20px; background:#0b1120; color:#f1f5f9; font:15px Arial,sans-serif; }
+    main { max-width:1050px; margin:auto; }
+    header, .card { background:#141f32; border:1px solid #344258; border-radius:14px; padding:18px; margin-bottom:14px; }
+    h1 { margin:0 0 6px; font-size:27px; }
+    h2 { font-size:17px; margin:0 0 12px; }
+    .muted { color:#a7b3c7; font-size:13px; line-height:1.5; }
+    .status { font-weight:bold; color:#a7f3d0; }
+    .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:12px; }
+    .tile { background:#0d1729; border-radius:10px; padding:14px; }
+    .value { display:block; margin-top:8px; font-size:21px; font-weight:bold; overflow-wrap:anywhere; }
+    label { display:block; margin:12px 0 6px; font-weight:bold; }
+    input { width:100%; max-width:560px; padding:11px; border:1px solid #53657c; border-radius:8px; background:#091323; color:#f1f5f9; }
+    button { border:0; border-radius:8px; padding:11px 15px; margin:12px 8px 0 0; background:#60a5fa; color:#071426; font-weight:bold; cursor:pointer; }
+    button.secondary { background:#334155; color:#f1f5f9; }
+    .error { color:#fca5a5; }
+    .success { color:#86efac; }
+    .scroll { overflow-x:auto; }
+    table { width:100%; border-collapse:collapse; min-width:560px; }
+    th, td { text-align:left; padding:9px 7px; border-bottom:1px solid #344258; }
+    li { margin:6px 0; }
+    [hidden] { display:none !important; }
+    @media(max-width:480px) { body{padding:12px} h1{font-size:23px} .value{font-size:19px} }
   </style>
 </head>
 <body>
 <main>
   <header>
     <h1>Robot Trader</h1>
-    <div class="muted">Alpaca paper-trading control dashboard</div>
+    <div class="muted">Authenticated Alpaca paper-account monitoring</div>
+    <p class="status" id="safety">PAPER MODE · LIVE TRADING OFF · ORDER SUBMISSION DISABLED</p>
   </header>
 
-  <section class="status">
-    <span class="pill">PAPER MODE DESIGN</span>
-    <h2>Robot connection</h2>
-    <div id="connection">Not connected to a live status feed yet.</div>
-    <p class="muted">
-      This webpage is a dashboard interface. It does not run the trading
-      robot or submit orders.
-    </p>
+  <section class="card" id="login-panel">
+    <h2>Connect to Render</h2>
+    <p class="muted">Enter your dashboard credentials. They are used only in this tab's memory and sent over HTTPS to the Render backend. They are not saved in browser storage. Never enter Alpaca API keys here.</p>
+    <form id="login-form" autocomplete="off">
+      <label for="username">Dashboard username</label>
+      <input id="username" name="username" autocomplete="off" required>
+      <label for="password">Dashboard password</label>
+      <input id="password" name="password" type="password" autocomplete="new-password" required>
+      <label for="dashboard-token">Dashboard API token</label>
+      <input id="dashboard-token" name="dashboard-token" type="password" autocomplete="new-password" required>
+      <button type="submit">Connect</button>
+    </form>
+    <p class="muted error" id="login-error" role="status"></p>
   </section>
 
-  <section class="grid">
+  <section id="dashboard" hidden>
     <div class="card">
-      <div class="muted">Account status</div>
-      <div class="value" id="account">Not connected</div>
+      <button class="secondary" id="refresh" type="button">Refresh now</button>
+      <button class="secondary" id="logout" type="button">Disconnect</button>
+      <span id="message" class="muted" role="status">Waiting for first backend response…</span>
     </div>
-    <div class="card">
-      <div class="muted">Account equity</div>
-      <div class="value" id="equity">—</div>
-    </div>
-    <div class="card">
-      <div class="muted">Open positions</div>
-      <div class="value" id="positions">—</div>
-    </div>
-    <div class="card">
-      <div class="muted">Open orders</div>
-      <div class="value" id="orders">—</div>
-    </div>
+    <section class="grid" aria-label="Account summary">
+      <div class="tile"><span class="muted">Connection</span><strong class="value" id="connection">—</strong></div>
+      <div class="tile"><span class="muted">Paper account</span><strong class="value" id="account">—</strong></div>
+      <div class="tile"><span class="muted">Equity</span><strong class="value" id="equity">—</strong></div>
+      <div class="tile"><span class="muted">Cash</span><strong class="value" id="cash">—</strong></div>
+      <div class="tile"><span class="muted">Open positions</span><strong class="value" id="positions-count">—</strong></div>
+      <div class="tile"><span class="muted">Open orders</span><strong class="value" id="orders-count">—</strong></div>
+      <div class="tile"><span class="muted">Daily P/L</span><strong class="value" id="daily-pl">—</strong></div>
+      <div class="tile"><span class="muted">Unrealized P/L</span><strong class="value" id="unrealized-pl">—</strong></div>
+    </section>
+    <section class="card">
+      <h2>Positions</h2>
+      <div class="scroll"><table><thead><tr><th>Symbol</th><th>Qty</th><th>Market value</th><th>Unrealized P/L</th></tr></thead><tbody id="positions-body"></tbody></table></div>
+      <p class="muted" id="positions-note"></p>
+    </section>
+    <section class="card"><h2>Alerts</h2><ul id="alerts"></ul><p class="muted" id="alerts-note"></p></section>
+    <section class="card"><h2>Recent activity</h2><ul id="activity"></ul><p class="muted" id="activity-note"></p></section>
+    <p class="muted" id="updated"></p>
   </section>
-
-  <section class="card">
-    <h2>Safety status</h2>
-    <p>Live trading: <strong>OFF</strong></p>
-    <p>Order submission from this webpage: <strong>DISABLED</strong></p>
-    <p class="muted" id="updated">Latest account update: unavailable</p>
-    <button id="refresh" type="button">Check connection</button>
-    <p class="muted" id="message" aria-live="polite">
-      No live data feed has been configured.
-    </p>
-  </section>
-
-  <footer class="muted">
-    Private account data should only be delivered through a secure,
-    authenticated connection. Never place Alpaca API keys in this webpage.
-  </footer>
+  <footer class="muted">Read-only monitoring. This page has no order controls. Live trading remains disabled.</footer>
 </main>
 <script>
-const API_BASE = "https://robot-trader-api.jermainekalen.workers.dev";
+"use strict";
+const API_BASE = "https://robot-trader-backend-kxwm.onrender.com";
+const DASHBOARD_ORIGIN = "https://jermainekalen-721.github.io";
+let authHeaders = null;
+let pollingTimer = null;
 
-document.getElementById("refresh").addEventListener("click", async () => {
-  const password = prompt("Enter your dashboard password:");
-  if (!password) return;
-
-  const message = document.getElementById("message");
-  message.textContent = "Connecting to paper account...";
-
-  try {
-    const response = await fetch(`${API_BASE}/api/alpaca/account`, {
-      headers: { "X-Dashboard-Password": password }
-    });
-
-    const data = await response.json();
-
-    if (!response.ok || !data.success) {
-      throw new Error(data.error || "Account connection failed.");
-    }
-
-    const account = data.account || {};
-    const money = value =>
-      Number(value).toLocaleString("en-US", {
-        style: "currency",
-        currency: account.currency || "USD"
-      });
-
-    document.getElementById("connection").textContent =
-      "CONNECTED — PAPER MODE";
-    document.getElementById("account").textContent =
-      account.status || "Connected";
-    document.getElementById("equity").textContent =
-      money(account.portfolio_value);
-    const positions = Array.isArray(data.open_positions)
-  ? data.open_positions : [];
-
-const orders = Array.isArray(data.open_orders)
-  ? data.open_orders : [];
-
-document.getElementById("positions").textContent =
-  positions.length + " open";
-
-document.getElementById("orders").textContent =
-  orders.length + " open";
-    document.getElementById("updated").textContent =
-      "Latest account update: " + new Date().toLocaleString();
-
-    message.textContent =
-      "Paper account connected. Live trading remains disabled.";
-  } catch (error) {
-    message.textContent = "Connection error: " + error.message;
+const byId = id => document.getElementById(id);
+const safeText = (node, value) => { node.textContent = value == null ? "" : String(value); };
+function basicAuth(username, password) {
+  const bytes = new TextEncoder().encode(username + ":" + password);
+  let binary = "";
+  bytes.forEach(byte => { binary += String.fromCharCode(byte); });
+  return "Basic " + btoa(binary);
+}
+function money(value, currency = "USD") {
+  if (value == null || !Number.isFinite(Number(value))) return "—";
+  return Number(value).toLocaleString("en-US", {style:"currency", currency});
+}
+function countValue(numberOrArray, fallbackArray) {
+  if (Number.isInteger(numberOrArray) && numberOrArray >= 0) return numberOrArray;
+  if (Array.isArray(numberOrArray)) return numberOrArray.length;
+  if (Array.isArray(fallbackArray)) return fallbackArray.length;
+  return null;
+}
+async function getJson(path) {
+  const response = await fetch(API_BASE + path, {method:"GET", headers:authHeaders, cache:"no-store", mode:"cors"});
+  if (response.status === 401) throw new Error("Dashboard credentials were rejected. Disconnect and sign in again.");
+  if (!response.ok) throw new Error("Backend request failed with HTTP " + response.status + ".");
+  return response.json();
+}
+function renderList(element, rows, formatter) {
+  element.replaceChildren();
+  for (const row of rows) {
+    const item = document.createElement("li");
+    safeText(item, formatter(row));
+    element.appendChild(item);
   }
+}
+function renderPositions(rows) {
+  const body = byId("positions-body");
+  body.replaceChildren();
+  for (const row of rows) {
+    const tr = document.createElement("tr");
+    for (const value of [row.symbol || "—", row.qty ?? "—", money(row.market_value), money(row.unrealized_pl)]) {
+      const td = document.createElement("td");
+      safeText(td, value);
+      tr.appendChild(td);
+    }
+    body.appendChild(tr);
+  }
+}
+function showNoSnapshot() {
+  for (const id of ["equity","cash","positions-count","orders-count","daily-pl","unrealized-pl"]) safeText(byId(id), "—");
+  byId("positions-body").replaceChildren();
+  safeText(byId("positions-note"), "No fresh monitoring snapshot is available. Start the paper-only Colab monitor and send a snapshot.");
+  safeText(byId("updated"), "Current account values are unavailable until a fresh snapshot arrives.");
+}
+async function refreshDashboard() {
+  if (!authHeaders) return;
+  safeText(byId("message"), "Refreshing read-only account data…");
+  try {
+    const [status, monitoring, activity] = await Promise.all([
+      getJson("/api/status"),
+      getJson("/api/monitoring"),
+      getJson("/api/activity?limit=10")
+    ]);
+    if (!monitoring.available) {
+      safeText(byId("connection"), status.connected_to_alpaca ? "BACKEND CONNECTED · ACCOUNT DATA STALE" : "WAITING FOR PAPER SNAPSHOT");
+      safeText(byId("account"), "No fresh snapshot");
+      showNoSnapshot();
+      renderList(byId("alerts"), monitoring.alerts || [], item => item);
+      safeText(byId("alerts-note"), monitoring.message || "No current account data is available.");
+      renderList(byId("activity"), activity.events || [], event => event.kind + " · " + event.created_at);
+      safeText(byId("activity-note"), (activity.events || []).length ? "" : "No activity has been stored yet.");
+      safeText(byId("message"), "Connected securely; waiting for fresh paper-account data.");
+      return;
+    }
+    const account = monitoring.account || {};
+    const positions = Array.isArray(monitoring.positions) ? monitoring.positions : [];
+    const positionCount = countValue(monitoring.open_positions, positions);
+    const orderCount = countValue(monitoring.open_orders, monitoring.open_order_summaries);
+    const currency = account.currency || "USD";
+    safeText(byId("connection"), status.connected_to_alpaca ? "CONNECTED" : "SNAPSHOT RECEIVED");
+    safeText(byId("account"), account.account_status || account.status || "—");
+    safeText(byId("equity"), money(account.equity ?? account.portfolio_value, currency));
+    safeText(byId("cash"), money(account.cash, currency));
+    safeText(byId("positions-count"), positionCount == null ? "—" : positionCount + " open");
+    safeText(byId("orders-count"), orderCount == null ? "—" : orderCount + " open");
+    safeText(byId("daily-pl"), money(monitoring.daily_pl, currency));
+    safeText(byId("unrealized-pl"), money(monitoring.unrealized_pl, currency));
+    renderPositions(positions);
+    safeText(byId("positions-note"), positions.length ? "" : "No open paper positions.");
+    const alerts = [...(monitoring.alerts || []), ...(monitoring.errors || []).map(error => "Monitoring error: " + error)];
+    renderList(byId("alerts"), alerts, item => item);
+    safeText(byId("alerts-note"), alerts.length ? "" : "No current alerts.");
+    renderList(byId("activity"), activity.events || [], event => event.kind + " · " + event.created_at);
+    safeText(byId("activity-note"), (activity.events || []).length ? "" : "No activity has been stored yet.");
+    safeText(byId("updated"), "Snapshot time: " + (monitoring.checked_at_utc || "unknown") + " · Source: " + (monitoring.source || "backend"));
+    safeText(byId("message"), "Read-only paper-account data refreshed.");
+  } catch (error) {
+    safeText(byId("message"), error.message || "Backend connection failed.");
+    if (String(error.message).includes("sign in again")) {
+      authHeaders = null;
+      clearInterval(pollingTimer);
+      byId("dashboard").hidden = true;
+      byId("login-panel").hidden = false;
+      safeText(byId("login-error"), error.message);
+    }
+  }
+}
+byId("login-form").addEventListener("submit", event => {
+  event.preventDefault();
+  const username = byId("username").value.trim();
+  const password = byId("password").value;
+  const token = byId("dashboard-token").value;
+  if (!username || !password || !token) {
+    safeText(byId("login-error"), "Enter all three dashboard credentials.");
+    return;
+  }
+  authHeaders = {
+    "Authorization": basicAuth(username, password),
+    "X-Dashboard-Token": token
+  };
+  byId("login-form").reset();
+  safeText(byId("login-error"), "");
+  byId("login-panel").hidden = true;
+  byId("dashboard").hidden = false;
+  refreshDashboard();
+  pollingTimer = setInterval(refreshDashboard, 30000);
+});
+byId("refresh").addEventListener("click", refreshDashboard);
+byId("logout").addEventListener("click", () => {
+  clearInterval(pollingTimer);
+  pollingTimer = null;
+  authHeaders = null;
+  byId("dashboard").hidden = true;
+  byId("login-panel").hidden = false;
+  byId("login-form").reset();
+  safeText(byId("message"), "");
+  safeText(byId("login-error"), "Disconnected. Credentials were cleared from page memory.");
 });
 </script>
 </body>
